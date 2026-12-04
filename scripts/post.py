@@ -75,6 +75,7 @@ def main():
     base = f"{now:%Y-%m-%d}-{slot}"
     txt_path = os.path.join(ROOT, "queue", base + ".txt")
     png_path = os.path.join(ROOT, "queue", base + ".png")
+    mp4_path = os.path.join(ROOT, "queue", base + ".mp4")  # 2026-12-04: 動画投稿に対応
     # Optional sidecars (2026-11-16):
     #   <base>.reply.txt  -> posted as a self-reply right after the main post
     #                        (used to put the link in the reply instead of the body)
@@ -112,7 +113,7 @@ def main():
             print(f"Poll spec unreadable, posting without poll: {e}", file=sys.stderr)
 
     media_ids = None
-    if os.path.exists(png_path) and not poll:
+    if (os.path.exists(mp4_path) or os.path.exists(png_path)) and not poll:
         try:
             auth = tweepy.OAuth1UserHandler(
                 auth_kwargs["consumer_key"],
@@ -120,9 +121,13 @@ def main():
                 auth_kwargs["access_token"],
                 auth_kwargs["access_token_secret"],
             )
-            media = tweepy.API(auth).media_upload(png_path)
+            if os.path.exists(mp4_path):
+                media = tweepy.API(auth).media_upload(mp4_path, media_category="tweet_video", chunked=True)
+                print(f"Uploaded video {base}.mp4 (id={media.media_id})")
+            else:
+                media = tweepy.API(auth).media_upload(png_path)
+                print(f"Uploaded media {base}.png (id={media.media_id})")
             media_ids = [media.media_id]
-            print(f"Uploaded media {base}.png (id={media.media_id})")
         except Exception as e:  # noqa: BLE001 - fall back to text-only
             print(f"Media upload failed, posting text-only: {e}", file=sys.stderr)
 
@@ -137,7 +142,7 @@ def main():
         # e.g. duplicate content; archive so we don't retry forever
         print(f"Post failed: {e}", file=sys.stderr)
         shutil.move(txt_path, os.path.join(ROOT, "posted", "FAILED-" + base + ".txt"))
-        for ext in (".png", ".reply.txt", ".poll.json"):
+        for ext in (".png", ".mp4", ".reply.txt", ".poll.json"):
             side = os.path.join(ROOT, "queue", base + ext)
             if os.path.exists(side):
                 shutil.move(side, os.path.join(ROOT, "posted", "FAILED-" + base + ext))
@@ -170,7 +175,7 @@ def main():
         f"{text[:60]}{'…' if len(text) > 60 else ''}\n{url}{reply_note}[/info]"
     )
     shutil.move(txt_path, os.path.join(ROOT, "posted", base + ".txt"))
-    for ext in (".png", ".reply.txt", ".poll.json"):
+    for ext in (".png", ".mp4", ".reply.txt", ".poll.json"):
         side = os.path.join(ROOT, "queue", base + ext)
         if os.path.exists(side):
             shutil.move(side, os.path.join(ROOT, "posted", base + ext))
