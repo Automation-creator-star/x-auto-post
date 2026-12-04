@@ -455,7 +455,7 @@ WHOAMI_TABLE_IMAGES = [
     os.path.join(ROOT, "assets", "whoami_table_process.png"),   # 工程×年代の年収表
     os.path.join(ROOT, "assets", "whoami_table_30s.png"),       # 30代の工程別年収
 ]
-RACKSHARE_DAYS = (2, 5)  # 水・土の15:00
+RACKSHARE_DAYS = ()  # 2026-12-04 本人指示: RackShareの投稿は停止  # 水・土の15:00
 
 WHOAMI_FACTS = """【使ってよい数字(これ以外の金額・割合は書かない)】
 出典: doda「平均年収ランキング2025」の職種別×年代別データを、whoamiが5つの工程に分けて整理した基準額(万円)。
@@ -466,7 +466,7 @@ WHOAMI_FACTS = """【使ってよい数字(これ以外の金額・割合は書�
 - アーキテクト・SRE・PM: 20代517 / 30代705 / 40代855 / 50代867
 - 30歳の基準額: 監視・運用402 / NW構築466 / サーバ構築474 / 設計・上流527 / アーキテクト等624。同じ30歳でも担当工程だけで年収が最大222万円ちがう(監視・運用402→アーキテクト等624)。
 - 30代の監視・運用(441)とアーキテクト・SRE・PM(705)の差は264万円。
-- 診断の補正: 東京勤務+10.6%、東京以外-5.0%、クラウド実務あり+10%。"""
+- 診断の補正: 企業規模は1,000人以上+13.1%・100〜999人-4.2%・99人以下-10.3%。勤務地は東京+10.6%・首都圏(東京以外)/関西/東海±0%・それ以外の地域-9.6%。クラウドは主担当+11.0%・業務の一部+6.0%(クラウドは公的統計の裏付けがない当社推定と書くこと)。"""
 
 WHOAMI_STORY_FACTS = """【飯塚(ネスペ社長)本人の事実(これ以外のエピソードは作らない)】
 - 文系出身。大学の先輩に誘われ、25歳で未経験からインフラエンジニアに転職。最初の年収は240万円(月45時間の固定残業込み)。
@@ -623,7 +623,7 @@ def main():
         # Campaign (if active) overrides all. Udemy days replace an existing
         # night that isn't that day's Udemy course (e.g. old Kindle posts);
         # other days only fill gaps.
-        udemy = udemy_course_for(d) if wd in (0, 3) else None
+        udemy = None  # 2026-12-03 本人指示: Xでの講座宣伝(Udemy)は停止
         ntext = open(ntxt, encoding="utf-8").read() if os.path.exists(ntxt) else ""
         already_campaign = LP_URL[:22] in ntext
         already_udemy = udemy is not None and udemy[0]["url"] in ntext
@@ -655,7 +655,7 @@ def main():
                     if os.path.exists(npng):  # ensure text-only (drop any stale card)
                         os.remove(npng)
                     made.append(f"{date} night: udemy({course['key']})")
-                elif wd in (1, 4):  # Tue / Fri -> InfraGym promo + banner
+                elif False:  # 2026-12-03 本人指示: InfraGymの宣伝は停止(全曜日キャリア)
                     pattern = "game" if wd == 1 else "pain"
                     s = gen_infragym(api_key, pattern)
                     open(ntxt, "w", encoding="utf-8").write(s["post"].strip())
