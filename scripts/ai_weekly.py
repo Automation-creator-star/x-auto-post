@@ -594,6 +594,8 @@ def main():
         d = today + datetime.timedelta(days=i)
         date = d.isoformat()
         wd = d.weekday()  # Mon=0 .. Sun=6
+        if datetime.date(2026, 12, 7) <= d <= datetime.date(2026, 12, 20):
+            continue  # 2026-12-04 本人指示: この期間は計画の46本(手で入れた queue)を使うので自動生成しない
 
         # morning
         mtxt = os.path.join(ROOT, "queue", f"{date}-morning.txt")
