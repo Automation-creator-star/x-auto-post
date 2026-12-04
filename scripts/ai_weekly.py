@@ -22,7 +22,7 @@ import subprocess
 import sys
 import urllib.request
 
-MODEL = "claude-sonnet-4-5"
+MODEL = "claude-sonnet-5-5"  # 2026-12-04 4-5が404になったため更新
 JST = datetime.timezone(datetime.timedelta(hours=9))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Tue/Fri night = InfraGym promo (free gamified CCNA training app).
