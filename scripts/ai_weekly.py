@@ -509,7 +509,7 @@ def gen_whoami_v2(api_key, d, kind, recent):
 【ルール】
 - 1行目は指を止めるフック(具体的な数字・意外な事実・あなたへの問い)。抽象的な前置きは書かない。
 - 読者を「あなた」で名指しする。です・ます調ベースで歯切れよく。
-- 本文にURL・ハッシュタグ・「プロフィールのリンクから」等は入れない。最後は『自分の場合はどうか、気になりませんか』のような問いや余韻で終える(返信にリンクが続く前提)。
+- 本文にURL・ハッシュタグ・「プロフィールのリンクから」等は入れない。最後は一言で答えられる問い(例:『今の工程はどれですか?』『あなたは何年目ですか?』)で終える。返信したくなる問いにする(返信にリンクが続く前提)。
 - 「登録不要」「登録なし」とは絶対に書かない(診断にはメールアドレスの入力が必要)。
 - 「125万円」という数字は使わない(30歳の工程差は最大222万円と書く)。
 - 作り話の体験談・実績・数字は禁止。誇大表現(必ず上がる等)は禁止。
@@ -602,15 +602,24 @@ def main():
         mposted = os.path.join(ROOT, "posted", f"{date}-morning.txt")
         if not os.path.exists(mtxt) and not os.path.exists(mposted):
             try:
-                s = gen_morning(api_key, avoid)
-                if _norm(s.get("term")) in {_norm(t) for t in avoid}:
-                    raise ValueError(f"duplicate term returned: {s.get('term')}")
-                open(mtxt, "w", encoding="utf-8").write(s["post"].strip())
-                render("make_card.py", {k: s[k] for k in ("term", "sub", "desc", "diagram") if k in s}
-                       | ({"term_size": s["term_size"]} if s.get("term_size") else {}),
-                       os.path.join(ROOT, "queue", f"{date}-morning.png"))
-                avoid.add(s.get("term", "").strip())
-                made.append(f"{date} morning: {s.get('term')}")
+                if d >= datetime.date(2026, 12, 21):  # 2026-12-05 本人OK: 1日3本。朝はキャリアの文章（用語解説はやめる）
+                    s = gen_career(api_key, CAREER_THEMES[(d.toordinal() + 5) % len(CAREER_THEMES)], recent_texts("night"))
+                    open(mtxt, "w", encoding="utf-8").write(s["post"].strip())
+                    render("make_career_card.py",
+                           {k: s[k] for k in ("badge", "headline", "body") if k in s}
+                           | ({"head_size": s["head_size"]} if s.get("head_size") else {}),
+                           os.path.join(ROOT, "queue", f"{date}-morning.png"))
+                    made.append(f"{date} morning: career")
+                else:
+                    s = gen_morning(api_key, avoid)
+                    if _norm(s.get("term")) in {_norm(t) for t in avoid}:
+                        raise ValueError(f"duplicate term returned: {s.get('term')}")
+                    open(mtxt, "w", encoding="utf-8").write(s["post"].strip())
+                    render("make_card.py", {k: s[k] for k in ("term", "sub", "desc", "diagram") if k in s}
+                           | ({"term_size": s["term_size"]} if s.get("term_size") else {}),
+                           os.path.join(ROOT, "queue", f"{date}-morning.png"))
+                    avoid.add(s.get("term", "").strip())
+                    made.append(f"{date} morning: {s.get('term')}")
             except Exception as e:  # noqa: BLE001
                 print(f"[warn] {date} morning failed: {e}", file=sys.stderr)
 
@@ -676,18 +685,19 @@ def main():
                 print(f"[warn] {date} night failed: {e}", file=sys.stderr)
 
         # evening (18:00) -> whoami 年収診断 every day (本文はリンクなし、リンクは返信に)
-        etxt = os.path.join(ROOT, "queue", f"{date}-evening.txt")
-        eposted = os.path.join(ROOT, "posted", f"{date}-evening.txt")
-        ereply = os.path.join(ROOT, "queue", f"{date}-evening.reply.txt")
-        epng = os.path.join(ROOT, "queue", f"{date}-evening.png")
-        epoll = os.path.join(ROOT, "queue", f"{date}-evening.poll.json")
+        eslot = "noon" if d >= datetime.date(2026, 12, 21) else "evening"  # 2026-12-05 本人OK: 12/21からwhoamiの投稿は昼12:15（夜は動画）
+        etxt = os.path.join(ROOT, "queue", f"{date}-{eslot}.txt")
+        eposted = os.path.join(ROOT, "posted", f"{date}-{eslot}.txt")
+        ereply = os.path.join(ROOT, "queue", f"{date}-{eslot}.reply.txt")
+        epng = os.path.join(ROOT, "queue", f"{date}-{eslot}.png")
+        epoll = os.path.join(ROOT, "queue", f"{date}-{eslot}.poll.json")
         new_format = (os.path.exists(etxt) and os.path.exists(ereply)
                       and "125万" not in open(etxt, encoding="utf-8").read())  # 旧い数字(125万)は作り直す
         if not os.path.exists(eposted) and not new_format:
             try:
                 kind = WHOAMI_PLAN[wd]
                 s = gen_whoami_v2(api_key, d, kind, recent_texts("evening"))
-                _remove_slot_files(date, "evening")  # 旧RackShare等を消してから書く
+                _remove_slot_files(date, eslot)  # 旧RackShare等を消してから書く
                 open(etxt, "w", encoding="utf-8").write(s["post"])
                 open(ereply, "w", encoding="utf-8").write(s["reply"])
                 if kind == "poll":
@@ -699,7 +709,7 @@ def main():
                         img = WHOAMI_TABLE_IMAGES[((d.toordinal() // 7) + 1) % len(WHOAMI_TABLE_IMAGES)]
                     if os.path.exists(img):
                         subprocess.run(["cp", img, epng], check=True)
-                made.append(f"{date} evening: whoami({kind})")
+                made.append(f"{date} {eslot}: whoami({kind})")
             except Exception as e:  # noqa: BLE001
                 print(f"[warn] {date} evening failed: {e}", file=sys.stderr)
 
