@@ -82,6 +82,31 @@ def main():
     #   <base>.poll.json  -> {"options": [...], "duration_minutes": 1440} makes it a poll
     reply_path = os.path.join(ROOT, "queue", base + ".reply.txt")
     poll_path = os.path.join(ROOT, "queue", base + ".poll.json")
+    # 2026-12-05: 長尺動画は GitHub に置かず、Google ドライブから取りに行く。
+    # <base>.drive.txt に、リンクを知っている全員が閲覧できるドライブのファイルIDを1行で書く。
+    # 取得やアップロードに失敗したら、文字だけで出さずに止める（次の起動でやり直す）。
+    drive_path = os.path.join(ROOT, "queue", base + ".drive.txt")
+    from_drive = os.path.exists(drive_path) and os.path.exists(txt_path)
+    if from_drive:
+        with open(drive_path, encoding="utf-8") as f:
+            drive_id = f.read().strip()
+        tmp_mp4 = os.path.join("/tmp", base + ".mp4")
+        try:
+            dl = ("https://drive.usercontent.google.com/download?id="
+                  + urllib.parse.quote(drive_id) + "&export=download&confirm=t")
+            with urllib.request.urlopen(dl, timeout=900) as r, open(tmp_mp4, "wb") as out:
+                shutil.copyfileobj(r, out, 1024 * 1024)
+            with open(tmp_mp4, "rb") as f:
+                head = f.read(16)
+            if b"ftyp" not in head:
+                raise RuntimeError("ダウンロードしたファイルがmp4ではない（共有設定を確認）")
+            print(f"Downloaded video from Drive ({os.path.getsize(tmp_mp4)} bytes)")
+            mp4_path = tmp_mp4
+        except Exception as e:  # noqa: BLE001
+            print(f"Drive download failed: {e}", file=sys.stderr)
+            notify_chatwork(f"[info][title]X自動投稿: 長尺動画の取得に失敗[/title]{base}: {e}[/info]")
+            sys.exit(1)
+
     if not os.path.exists(txt_path):
         print(f"No queued post at queue/{base}.txt; skipping.")
         return
@@ -130,6 +155,10 @@ def main():
             media_ids = [media.media_id]
         except Exception as e:  # noqa: BLE001 - fall back to text-only
             print(f"Media upload failed, posting text-only: {e}", file=sys.stderr)
+            if from_drive:
+                notify_chatwork(f"[info][title]X自動投稿: 長尺動画のアップロードに失敗[/title]{base}: {e}[/info]")
+                sys.exit(1)
+
 
     try:
         if poll:
