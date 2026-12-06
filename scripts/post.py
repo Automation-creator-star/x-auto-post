@@ -117,6 +117,16 @@ def main():
         print(f"queue/{base}.txt is empty; skipping.")
         return
 
+    # 2026-12-06 本人指示「初回のポストにいれろよ」: 診断リンクは返信ではなく本文に入れる。
+    # .reply.txt があれば本文の最後に足し、返信は出さない。
+    reply_merged = False
+    if os.path.exists(reply_path):
+        with open(reply_path, encoding="utf-8") as f:
+            _reply_body = f.read().strip()
+        if _reply_body:
+            text = text + "\n\n" + _reply_body
+        reply_merged = True
+
     auth_kwargs = dict(
         consumer_key=os.environ["CONSUMER_KEY"],
         consumer_secret=os.environ["CONSUMER_SECRET"],
@@ -186,7 +196,7 @@ def main():
     print(f"Posted {base}: {url}")
 
     reply_note = ""
-    if os.path.exists(reply_path):
+    if os.path.exists(reply_path) and not reply_merged:
         with open(reply_path, encoding="utf-8") as f:
             reply_text = f.read().strip()
         if reply_text:
