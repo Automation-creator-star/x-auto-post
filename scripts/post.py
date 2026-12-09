@@ -73,6 +73,16 @@ def main():
         return
 
     base = f"{now:%Y-%m-%d}-{slot}"
+    # 2026-12-09 本人のOK: 朝の起動が全部飛んだ日（12/8）に朝の投稿が出なかったため、
+    # 今の時間帯のファイルが無ければ、同じ日の前の時間帯で出し損ねた投稿を（1本だけ）出す。
+    if not os.environ.get("FORCE_SLOT") and not os.path.exists(os.path.join(ROOT, "queue", base + ".txt")):
+        order = ["morning", "noon", "afternoon", "evening", "night"]
+        for s in order[:order.index(slot)]:
+            cand = f"{now:%Y-%m-%d}-{s}"
+            if os.path.exists(os.path.join(ROOT, "queue", cand + ".txt")):
+                print(f"Catch-up: {cand} was missed; posting it in the {slot} window.")
+                base, slot = cand, s
+                break
     txt_path = os.path.join(ROOT, "queue", base + ".txt")
     png_path = os.path.join(ROOT, "queue", base + ".png")
     mp4_path = os.path.join(ROOT, "queue", base + ".mp4")  # 2026-12-04: 動画投稿に対応
