@@ -66,7 +66,7 @@ def notify_chatwork(message):
 
 
 
-def upload_video_v2(path, ak):
+def upload_video_v2(path, ak, category="tweet_video"):
     """X API v2 のチャンク分割アップロード（/2/media/upload/initialize など）。
     v1.1（tweepy.API.media_upload）は2分を超える動画を投稿で使えないため（2026-12-09 の長尺で 403）。"""
     import time
@@ -75,7 +75,7 @@ def upload_video_v2(path, ak):
     oa = OAuth1(ak["consumer_key"], ak["consumer_secret"], ak["access_token"], ak["access_token_secret"])
     size = os.path.getsize(path)
     r = requests.post("https://api.x.com/2/media/upload/initialize", auth=oa, timeout=60,
-                      json={"media_type": "video/mp4", "total_bytes": size, "media_category": "tweet_video"})
+                      json={"media_type": "video/mp4", "total_bytes": size, "media_category": category})
     r.raise_for_status()
     mid = r.json()["data"]["id"]
     with open(path, "rb") as f:
@@ -102,6 +102,46 @@ def upload_video_v2(path, ak):
     if info and info.get("state") != "succeeded":
         raise RuntimeError(f"動画の処理に失敗: {info}")
     return mid
+
+
+
+def post_long_video_fallback(client, text, mp4_path, ak, base):
+    """2分を超える動画で投稿がはじかれたときの代わりの出し方（2026-12-10 本人「弾かれても別の方法考えろ」）。
+    ① amplify_video で上げ直して投稿 → ② だめなら2分10秒ずつに切ってスレッドで全部出す（どちらも動画は X に直接）。"""
+    import subprocess
+    import tempfile
+    try:
+        vid = upload_video_v2(mp4_path, ak, category="amplify_video")
+        resp = client.create_tweet(text=text, media_ids=[vid])
+        print(f"Posted with amplify_video: {resp.data['id']}")
+        return resp, "amplify_video で投稿"
+    except Exception as e:  # noqa: BLE001
+        print(f"amplify_video also failed: {e}", file=sys.stderr)
+    tmp = tempfile.mkdtemp()
+    if not shutil.which("ffmpeg"):
+        subprocess.run(["sudo", "apt-get", "update", "-qq"], check=False)
+        subprocess.run(["sudo", "apt-get", "install", "-y", "-qq", "ffmpeg"], check=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", mp4_path,
+                    "-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p",
+                    "-force_key_frames", "expr:gte(t,n_forced*130)",
+                    "-c:a", "aac", "-b:a", "128k",
+                    "-f", "segment", "-segment_time", "130", "-reset_timestamps", "1",
+                    os.path.join(tmp, "part%02d.mp4")], check=True)
+    parts = sorted(f for f in os.listdir(tmp) if f.startswith("part"))
+    n = len(parts)
+    first = None
+    prev = None
+    for i, f in enumerate(parts, 1):
+        vid = upload_video_v2(os.path.join(tmp, f), ak)
+        body = (text + f"\n\n（{i}/{n}）") if i == 1 else f"（{i}/{n}）続き"
+        if prev is None:
+            r = client.create_tweet(text=body, media_ids=[vid])
+            first = r
+        else:
+            r = client.create_tweet(text=body, media_ids=[vid], in_reply_to_tweet_id=prev)
+        prev = r.data["id"]
+        print(f"Posted part {i}/{n}: {prev}")
+    return first, f"{n}本に分けてスレッドで投稿"
 
 
 def main():
@@ -240,7 +280,15 @@ def main():
         if poll:
             resp = client.create_tweet(text=text, **poll)
         elif media_ids:
-            resp = client.create_tweet(text=text, media_ids=media_ids)
+            try:
+                resp = client.create_tweet(text=text, media_ids=media_ids)
+            except Exception as e1:  # noqa: BLE001
+                if os.path.exists(mp4_path) and "longer than" in str(e1):
+                    print(f"Long video rejected ({e1}); trying fallbacks", file=sys.stderr)
+                    resp, how = post_long_video_fallback(client, text, mp4_path, auth_kwargs, base)
+                    notify_chatwork(f"[info][title]X自動投稿: 長尺を代わりの方法で投稿[/title]{base}: {how}[/info]")
+                else:
+                    raise
         else:
             resp = client.create_tweet(text=text)
     except Exception as e:
