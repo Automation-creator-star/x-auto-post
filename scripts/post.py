@@ -65,7 +65,62 @@ def notify_chatwork(message):
         print(f"Chatwork notification failed: {e}", file=sys.stderr)
 
 
+
+def upload_video_v2(path, ak):
+    """X API v2 のチャンク分割アップロード（/2/media/upload/initialize など）。
+    v1.1（tweepy.API.media_upload）は2分を超える動画を投稿で使えないため（2026-12-09 の長尺で 403）。"""
+    import time
+    import requests
+    from requests_oauthlib import OAuth1
+    oa = OAuth1(ak["consumer_key"], ak["consumer_secret"], ak["access_token"], ak["access_token_secret"])
+    size = os.path.getsize(path)
+    r = requests.post("https://api.x.com/2/media/upload/initialize", auth=oa, timeout=60,
+                      json={"media_type": "video/mp4", "total_bytes": size, "media_category": "tweet_video"})
+    r.raise_for_status()
+    mid = r.json()["data"]["id"]
+    with open(path, "rb") as f:
+        i = 0
+        while True:
+            chunk = f.read(4 * 1024 * 1024)
+            if not chunk:
+                break
+            r = requests.post(f"https://api.x.com/2/media/upload/{mid}/append", auth=oa, timeout=300,
+                              data={"segment_index": str(i)}, files={"media": ("chunk", chunk, "application/octet-stream")})
+            r.raise_for_status()
+            i += 1
+    r = requests.post(f"https://api.x.com/2/media/upload/{mid}/finalize", auth=oa, timeout=120)
+    r.raise_for_status()
+    info = (r.json().get("data") or {}).get("processing_info")
+    waited = 0
+    while info and info.get("state") in ("pending", "in_progress") and waited < 900:
+        sec = int(info.get("check_after_secs", 5))
+        time.sleep(sec); waited += sec
+        r = requests.get("https://api.x.com/2/media/upload", auth=oa, timeout=60,
+                         params={"command": "STATUS", "media_id": mid})
+        r.raise_for_status()
+        info = (r.json().get("data") or {}).get("processing_info")
+    if info and info.get("state") != "succeeded":
+        raise RuntimeError(f"動画の処理に失敗: {info}")
+    return mid
+
+
 def main():
+    # 動作確認用：queue/upload-test.mp4 があれば、v2 でアップロードだけして（投稿はしない）消す
+    _t = os.path.join(ROOT, "queue", "upload-test.mp4")
+    if os.path.exists(_t):
+        ak = dict(consumer_key=os.environ["CONSUMER_KEY"], consumer_secret=os.environ["CONSUMER_SECRET"],
+                  access_token=os.environ["ACCESS_TOKEN"], access_token_secret=os.environ["ACCESS_TOKEN_SECRET"])
+        try:
+            vid = upload_video_v2(_t, ak)
+            print(f"UPLOAD TEST OK: media_id={vid} (not posted)")
+        except Exception as e:  # noqa: BLE001
+            print(f"UPLOAD TEST FAILED: {e}", file=sys.stderr)
+            try:
+                print(getattr(e, "response").text, file=sys.stderr)
+            except Exception:  # noqa: BLE001
+                pass
+        os.remove(_t)
+        return
     now = datetime.datetime.now(JST)
     slot = os.environ.get("FORCE_SLOT") or current_slot(now)
     if not slot:
@@ -167,15 +222,16 @@ def main():
                 auth_kwargs["access_token_secret"],
             )
             if os.path.exists(mp4_path):
-                media = tweepy.API(auth).media_upload(mp4_path, media_category="tweet_video", chunked=True)
-                print(f"Uploaded video {base}.mp4 (id={media.media_id})")
+                vid = upload_video_v2(mp4_path, auth_kwargs)
+                print(f"Uploaded video {base}.mp4 via v2 (id={vid})")
+                media = type("M", (), {"media_id": vid})()
             else:
                 media = tweepy.API(auth).media_upload(png_path)
                 print(f"Uploaded media {base}.png (id={media.media_id})")
             media_ids = [media.media_id]
         except Exception as e:  # noqa: BLE001 - fall back to text-only
             print(f"Media upload failed, posting text-only: {e}", file=sys.stderr)
-            if from_drive:
+            if from_drive or os.path.exists(mp4_path):
                 notify_chatwork(f"[info][title]X自動投稿: 長尺動画のアップロードに失敗[/title]{base}: {e}[/info]")
                 sys.exit(1)
 
