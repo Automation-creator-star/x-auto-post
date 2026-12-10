@@ -283,7 +283,11 @@ def main():
             try:
                 resp = client.create_tweet(text=text, media_ids=media_ids)
             except Exception as e1:  # noqa: BLE001
-                if os.path.exists(mp4_path) and "longer than" in str(e1):
+                try:
+                    print(f"Post error detail: {getattr(e1, 'response').text}", file=sys.stderr)
+                except Exception:  # noqa: BLE001
+                    pass
+                if os.path.exists(mp4_path) and ("longer than" in str(e1) or "403" in str(e1)):
                     print(f"Long video rejected ({e1}); trying fallbacks", file=sys.stderr)
                     resp, how = post_long_video_fallback(client, text, mp4_path, auth_kwargs, base)
                     notify_chatwork(f"[info][title]X自動投稿: 長尺を代わりの方法で投稿[/title]{base}: {how}[/info]")
