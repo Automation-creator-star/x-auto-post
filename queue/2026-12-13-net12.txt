@@ -1,0 +1,5 @@
+ネットワークで毎回迷う12個を、パケットの動きにしました。
+
+ARP、DHCP、VLAN、STP、OSPF、NAT、ACL、TCP、DNS、HSRP、AD、IPsec。
+
+文字で覚えると混ざるところも、動きで見れば一度でつながります。CCNA・CCNPの勉強のお供に、保存しておいてください。
