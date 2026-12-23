@@ -233,7 +233,7 @@ def purge_duplicates(today):
 def used_terms():
     terms = set()
     for d in ("queue", "posted"):
-        for p in glob.glob(os.path.join(ROOT, d, "*-morning.txt")):
+        for p in glob.glob(os.path.join(ROOT, d, "*-morning.txt")) + glob.glob(os.path.join(ROOT, d, "*-noon.txt")):
             try:
                 first = open(p, encoding="utf-8").readline()
             except OSError:
@@ -450,6 +450,10 @@ def gen_whoami(api_key, angle):
 #   15:00(afternoon) は RackShare を水・土だけ。ほかの日は投稿しない。
 # ---------------------------------------------------------------------------
 WHOAMI_BASE = "https://www.whoami-jobs.com/shindan/"
+# 2026-12-23 本人指示: 古い数字(2025年版)を使わない。年収・診断の投稿は多すぎるので週1本(土曜の昼)だけ。
+STALE_WORDS = ("125万", "222万", "264万", "30歳で", "2025")
+WHOAMI_DAY = 5  # 土曜
+WHOAMI_KIND_ROTATION = ["table", "data", "poll", "curiosity", "story", "loss"]
 # 月=0 .. 日=6
 WHOAMI_PLAN = {0: "table", 1: "loss", 2: "poll", 3: "curiosity", 4: "data", 5: "table", 6: "story"}
 WHOAMI_TABLE_IMAGES = [
@@ -459,14 +463,15 @@ WHOAMI_TABLE_IMAGES = [
 RACKSHARE_DAYS = ()  # 2026-12-04 本人指示: RackShareの投稿は停止  # 水・土の15:00
 
 WHOAMI_FACTS = """【使ってよい数字(これ以外の金額・割合は書かない)】
-出典: doda「平均年収ランキング2025」の職種別×年代別データを、whoamiが5つの工程に分けて整理した基準額(万円)。
-- 監視・運用: 20代350 / 30代441 / 40代552 / 50代630
-- ネットワーク構築: 20代396 / 30代519 / 40代658 / 50代756
-- サーバ構築: 20代411 / 30代520 / 40代664
-- 設計・上流: 20代439 / 30代594 / 40代723 / 50代851
-- アーキテクト・SRE・PM: 20代517 / 30代705 / 40代855 / 50代867
-- 30歳の基準額: 監視・運用402 / NW構築466 / サーバ構築474 / 設計・上流527 / アーキテクト等624。同じ30歳でも担当工程だけで年収が最大222万円ちがう(監視・運用402→アーキテクト等624)。
-- 30代の監視・運用(441)とアーキテクト・SRE・PM(705)の差は264万円。
+出典: doda「平均年収ランキング（職種・職業別）2026年版」の職種別×年代別データを、whoamiが5つの工程に分けて整理した基準額(万円)。2026-12-21に2025年版から置き換え済み。
+- 監視・運用: 20代362 / 30代436 / 40代569 / 50代642
+- ネットワーク構築: 20代401 / 30代516 / 40代673 / 50代750
+- サーバ構築: 20代437 / 30代538 / 40代694 / 50代714
+- 設計・上流: 20代456 / 30代603 / 40代775 / 50代915
+- アーキテクト・SRE・PM: 20代531 / 30代719 / 40代888 / 50代908
+- 同じ年代での工程による差(最大−最小): 20代169 / 30代283(監視・運用436→アーキテクト等719) / 40代319 / 50代273。
+- 30代の1段差: 監視・運用→ネットワーク構築 80万円、ネットワーク構築→設計・上流 87万円。
+- 「30歳で〇万円」という書き方はしない(年代の数字だけを使う)。
 - 診断の補正: 企業規模は1,000人以上+13.1%・100〜999人-4.2%・99人以下-10.3%。勤務地は東京+10.6%・首都圏(東京以外)/関西/東海±0%・それ以外の地域-9.6%。クラウドは主担当+11.0%・業務の一部+6.0%(クラウドは公的統計の裏付けがない当社推定と書くこと)。"""
 
 WHOAMI_STORY_FACTS = """【飯塚(ネスペ社長)本人の事実(これ以外のエピソードは作らない)】
@@ -485,9 +490,9 @@ WHOAMI_REPLIES = [
 
 WHOAMI_KIND_GUIDE = {
     "loss": "損失回避型。『相場を知らずに働くと毎年いくら損しているか分からない』という痛みで止める。数字は【使ってよい数字】からだけ。",
-    "curiosity": "好奇心型。『同じ30歳でも工程で最大222万円の差。あなたはどの位置?』のように答えを知りたくさせる。結論は書かずに引く。",
+    "curiosity": "好奇心型。『同じ30代でも工程で最大283万円の差。あなたはどの位置?』のように答えを知りたくさせる。結論は書かずに引く。",
     "table": "年収表の画像を添付して出す投稿。画像には工程×年代の年収表が載っている。本文は画像を見たくなる1〜2行と『保存しておくと便利です』程度の一言。表の数字を本文に並べすぎない(1つだけ引用するのは可)。",
-    "data": "データ型。【使ってよい数字】から1つの切り口(例: 30代で工程により264万円差、30代で運用から構築に移ると約80万円差、東京勤務は+10.6%など)を取り上げ、意外性のある事実として短く示す。",
+    "data": "データ型。【使ってよい数字】から1つの切り口(例: 30代で工程により283万円差、上の工程ほど差が大きい、30代で運用から構築に移ると約80万円差、東京勤務は+10.6%など)を取り上げ、意外性のある事実として短く示す。",
     "story": "ストーリー型。【飯塚本人の事実】から1つのエピソードを選び、読者の今の状況に重ねて『あなたの今の位置を知ることが最初の一歩』につなげる。一人称は「私」。事実にないエピソード・数字は作らない。",
     "poll": "アンケート型。『あなたの年収、相場と比べてどう?』系の問いで投票してもらう。本文は問いかけ1〜2文。選択肢は4つ(各25文字以内)で、最後は『分からない』系にする。",
 }
@@ -511,7 +516,7 @@ def gen_whoami_v2(api_key, d, kind, recent):
 - 読者を「あなた」で名指しする。です・ます調ベースで歯切れよく。
 - 本文にURL・ハッシュタグ・「プロフィールのリンクから」等は入れない。最後は一言で答えられる問い(例:『今の工程はどれですか?』『あなたは何年目ですか?』)で終える。返信したくなる問いにする(返信にリンクが続く前提)。
 - 「登録不要」「登録なし」とは絶対に書かない(診断にはメールアドレスの入力が必要)。
-- 「125万円」という数字は使わない(30歳の工程差は最大222万円と書く)。
+- 「125万円」「222万円」「264万円」「30歳で」は古い数字なので使わない(30代の工程差は最大283万円と書く)。
 - 作り話の体験談・実績・数字は禁止。誇大表現(必ず上がる等)は禁止。
 - 日本語全角=2/半角=1として本文は200単位以内。
 - 最近の投稿と同じ書き出し・同じ言い回しにしない。最近の投稿の書き出し:
@@ -523,7 +528,7 @@ def gen_whoami_v2(api_key, d, kind, recent):
     for _ in range(2):
         post = s.get("post", "")
         ok = (wlen(post) <= 220 and "http" not in post and "登録不要" not in post and "登録なし" not in post
-              and "125万" not in post)
+              and not any(x in post for x in STALE_WORDS))
         if kind == "poll":
             opts = s.get("poll") or []
             ok = ok and 2 <= len(opts) <= 4 and all(0 < len(o) <= 25 for o in opts)
@@ -691,11 +696,31 @@ def main():
         ereply = os.path.join(ROOT, "queue", f"{date}-{eslot}.reply.txt")
         epng = os.path.join(ROOT, "queue", f"{date}-{eslot}.png")
         epoll = os.path.join(ROOT, "queue", f"{date}-{eslot}.poll.json")
-        new_format = (os.path.exists(etxt) and os.path.exists(ereply)
-                      and "125万" not in open(etxt, encoding="utf-8").read())  # 旧い数字(125万)は作り直す
+        etext = open(etxt, encoding="utf-8").read() if os.path.exists(etxt) else ""
+        stale = any(x in etext for x in STALE_WORDS)
+        is_whoami = os.path.exists(ereply)
+        if eslot == "noon" and wd != WHOAMI_DAY:
+            # 2026-12-23 本人指示: 土曜以外の昼は教育(用語解説カード)。年収の投稿が残っていたら差し替える
+            if not os.path.exists(eposted) and (not etext or is_whoami or stale):
+                try:
+                    s = gen_morning(api_key, avoid)
+                    if _norm(s.get("term")) in {_norm(t) for t in avoid}:
+                        raise ValueError(f"duplicate term returned: {s.get('term')}")
+                    _remove_slot_files(date, eslot)
+                    open(etxt, "w", encoding="utf-8").write(s["post"].strip())
+                    render("make_card.py", {k: s[k] for k in ("term", "sub", "desc", "diagram") if k in s}
+                           | ({"term_size": s["term_size"]} if s.get("term_size") else {}), epng)
+                    avoid.add(s.get("term", "").strip())
+                    made.append(f"{date} noon: term {s.get('term')}")
+                except Exception as e:  # noqa: BLE001
+                    print(f"[warn] {date} noon term failed: {e}", file=sys.stderr)
+            new_format = True
+        else:
+            new_format = bool(etext) and is_whoami and not stale  # 旧い数字は作り直す
         if not os.path.exists(eposted) and not new_format:
             try:
-                kind = WHOAMI_PLAN[wd]
+                kind = (WHOAMI_KIND_ROTATION[(d.toordinal() // 7) % len(WHOAMI_KIND_ROTATION)]
+                        if eslot == "noon" else WHOAMI_PLAN[wd])
                 s = gen_whoami_v2(api_key, d, kind, recent_texts("evening"))
                 _remove_slot_files(date, eslot)  # 旧RackShare等を消してから書く
                 open(etxt, "w", encoding="utf-8").write(s["post"])
