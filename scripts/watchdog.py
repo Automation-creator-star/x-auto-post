@@ -24,7 +24,7 @@ import urllib.request
 
 JST = datetime.timezone(datetime.timedelta(hours=9))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SLOT_JP = {"morning": "朝(用語解説)", "noon": "昼(ITニュース)",
+SLOT_JP = {"morning": "朝(用語解説)", "noon": "昼(土曜の年収)",
            "afternoon": "15時(RackShare・水土のみ)", "evening": "18時(whoami年収診断)", "night": "夜"}
 # 15:00 は水・土だけ投稿する(2026-11-16〜)。ほかの曜日は見張らない。
 AFTERNOON_DAYS = (2, 5)
@@ -94,11 +94,16 @@ def main():
         print(f"[watchdog] {date} {slot} already posted; all good.")
         return
 
+    # 2026-12-23 本人OK: 昼は土曜(年収)だけ。ほかの曜日で予約が無いのは正常なので、作らない・出さない
+    if slot == "noon" and now.weekday() != 5 and not os.path.exists(queue):
+        print("[watchdog] no noon post planned on this weekday; nothing to do.")
+        return
+
     print(f"[watchdog] {date} {slot} NOT posted -> attempting self-heal")
 
     # 1) generate content if missing
     if not os.path.exists(queue):
-        gen = "ai_news.py" if slot == "noon" else "ai_weekly.py"
+        gen = "ai_weekly.py"  # 昼のITニュースは停止済み(2026-12-04 本人指示)
         print(f"[watchdog] queue missing -> generating via {gen}")
         run(gen)
 

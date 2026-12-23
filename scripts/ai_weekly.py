@@ -450,7 +450,7 @@ def gen_whoami(api_key, angle):
 #   15:00(afternoon) は RackShare を水・土だけ。ほかの日は投稿しない。
 # ---------------------------------------------------------------------------
 WHOAMI_BASE = "https://www.whoami-jobs.com/shindan/"
-# 2026-12-23 本人指示: 古い数字(2025年版)を使わない。年収・診断の投稿は多すぎるので週1本(土曜の昼)だけ。
+# 2026-12-23 本人指示: 古い数字(2025年版)を使わない。年収・診断の投稿は多すぎるので週1本(土曜の昼)だけ。ほかの昼は投稿しない。
 STALE_WORDS = ("125万", "222万", "264万", "30歳で", "2025")
 WHOAMI_DAY = 5  # 土曜
 WHOAMI_KIND_ROTATION = ["table", "data", "poll", "curiosity", "story", "loss"]
@@ -700,20 +700,7 @@ def main():
         stale = any(x in etext for x in STALE_WORDS)
         is_whoami = os.path.exists(ereply)
         if eslot == "noon" and wd != WHOAMI_DAY:
-            # 2026-12-23 本人指示: 土曜以外の昼は教育(用語解説カード)。年収の投稿が残っていたら差し替える
-            if not os.path.exists(eposted) and (not etext or is_whoami or stale):
-                try:
-                    s = gen_morning(api_key, avoid)
-                    if _norm(s.get("term")) in {_norm(t) for t in avoid}:
-                        raise ValueError(f"duplicate term returned: {s.get('term')}")
-                    _remove_slot_files(date, eslot)
-                    open(etxt, "w", encoding="utf-8").write(s["post"].strip())
-                    render("make_card.py", {k: s[k] for k in ("term", "sub", "desc", "diagram") if k in s}
-                           | ({"term_size": s["term_size"]} if s.get("term_size") else {}), epng)
-                    avoid.add(s.get("term", "").strip())
-                    made.append(f"{date} noon: term {s.get('term')}")
-                except Exception as e:  # noqa: BLE001
-                    print(f"[warn] {date} noon term failed: {e}", file=sys.stderr)
+            # 2026-12-23 本人OK: 用語解説カードは効果が無かったのでやめる。土曜以外の昼は自動で作らない(手で入れた投稿はそのまま出る)
             new_format = True
         else:
             new_format = bool(etext) and is_whoami and not stale  # 旧い数字は作り直す
