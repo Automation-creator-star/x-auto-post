@@ -15,6 +15,7 @@ to posted/, so later runs in the same window do nothing).
 import datetime
 import json
 import os
+import re
 import shutil
 import sys
 import urllib.parse
@@ -243,6 +244,18 @@ def main():
     )
     client = tweepy.Client(**auth_kwargs)
 
+    # 2026-12-28: <base>.replyto.txt に自分の投稿のURLを1行で書くと、その投稿への返信として出す。
+    # 他人の投稿への自動返信はしない方針なので、@nespe_shacho の投稿のURL以外は受け付けない。
+    reply_kwargs = {}
+    replyto_path = os.path.join(ROOT, "queue", base + ".replyto.txt")
+    if os.path.exists(replyto_path):
+        with open(replyto_path, encoding="utf-8") as f:
+            _m = re.fullmatch(r"https://x\.com/nespe_shacho/status/(\d+)", f.read().strip())
+        if not _m:
+            print("replyto is not an own post URL; not posting.", file=sys.stderr)
+            sys.exit(1)
+        reply_kwargs = {"in_reply_to_tweet_id": _m.group(1)}
+
     poll = None
     if os.path.exists(poll_path):
         try:
@@ -297,12 +310,12 @@ def main():
                 else:
                     raise
         else:
-            resp = client.create_tweet(text=text)
+            resp = client.create_tweet(text=text, **reply_kwargs)
     except Exception as e:
         # e.g. duplicate content; archive so we don't retry forever
         print(f"Post failed: {e}", file=sys.stderr)
         shutil.move(txt_path, os.path.join(ROOT, "posted", "FAILED-" + base + ".txt"))
-        for ext in (".png", ".mp4", ".reply.txt", ".poll.json"):
+        for ext in (".png", ".mp4", ".reply.txt", ".poll.json", ".replyto.txt"):
             side = os.path.join(ROOT, "queue", base + ext)
             if os.path.exists(side):
                 shutil.move(side, os.path.join(ROOT, "posted", "FAILED-" + base + ext))
@@ -335,7 +348,7 @@ def main():
         f"{text[:60]}{'…' if len(text) > 60 else ''}\n{url}{reply_note}[/info]"
     )
     shutil.move(txt_path, os.path.join(ROOT, "posted", base + ".txt"))
-    for ext in (".png", ".mp4", ".reply.txt", ".poll.json"):
+    for ext in (".png", ".mp4", ".reply.txt", ".poll.json", ".replyto.txt"):
         side = os.path.join(ROOT, "queue", base + ext)
         if os.path.exists(side):
             shutil.move(side, os.path.join(ROOT, "posted", base + ext))
